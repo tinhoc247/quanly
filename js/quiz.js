@@ -2373,13 +2373,13 @@ function renderDragFill(q, body, s) {
   } else {
     const sentence = document.createElement("div");
     sentence.className = "dragfill-sentence";
-    const parts = splitTemplate(q.template);
+    const parts = q.template.split(/(\{\d+\})/g);
     parts.forEach((part) => {
       const m = part.match(/^\{(\d+)\}$/);
       if (m) {
         sentence.appendChild(makeBlank(Number(m[1])));
       } else if (part) {
-        appendRichText(sentence, part);
+        sentence.appendChild(document.createTextNode(part));
       }
     });
     wrap.appendChild(sentence);
@@ -2720,30 +2720,6 @@ function renderClassify2(q, body, s) {
   wrap.appendChild(rows);
   body.appendChild(wrap);
 }
-// Chuẩn hoá template điền khuyết: sửa placeholder lỗi ({ 1 }, {1, 2}, ｛1｝) và tách theo {n}
-function splitTemplate(tpl) {
-  let t = String(tpl == null ? "" : tpl)
-    .replace(/[｛{]\s*(\d+)\s*[｝}]/g, "{$1}")
-    .replace(/(^|[^{\d])(\d+)\}/g, "$1{$2}")
-    .replace(/\{(\d+)(?=[^\d}]|$)/g, "{$1}");
-  return t.split(/(\{\d+\})/g);
-}
-// Thêm text vào container, hiểu **in đậm** thay vì in nguyên dấu **
-function appendRichText(container, text) {
-  String(text)
-    .split(/(\*\*[^*]+?\*\*)/g)
-    .forEach((seg) => {
-      if (!seg) return;
-      const m = seg.match(/^\*\*([^*]+?)\*\*$/);
-      if (m) {
-        const b = document.createElement("strong");
-        b.textContent = m[1];
-        container.appendChild(b);
-      } else {
-        container.appendChild(document.createTextNode(seg));
-      }
-    });
-}
 function renderSelectFill(q, body, s) {
   if (!s.placed) s.placed = {};
   const locked = isLocked(q);
@@ -2751,7 +2727,7 @@ function renderSelectFill(q, body, s) {
   wrap.className = "selectfill-wrap";
   const sentence = document.createElement("div");
   sentence.className = "selectfill-sentence";
-  const parts = splitTemplate(q.template);
+  const parts = q.template.split(/(\{\d+\})/g);
   parts.forEach((part) => {
     const m = part.match(/^\{(\d+)\}$/);
     if (m) {
@@ -2780,17 +2756,10 @@ function renderSelectFill(q, body, s) {
         placeholderOpt.value = "";
         placeholderOpt.textContent = "________";
         selectEl.appendChild(placeholderOpt);
-        const boRaw = Array.isArray(q.blankOptions)
-          ? q.blankOptions[blankIdx]
-          : null;
-        const boList = Array.isArray(boRaw)
-          ? boRaw
-          : boRaw && Array.isArray(boRaw.allowed)
-            ? boRaw.allowed
-            : null;
         const allowedIdx =
-          boList && boList.length
-            ? boList.filter((i) => i >= 0 && i < q.options.length)
+          Array.isArray(q.blankOptions) &&
+          Array.isArray(q.blankOptions[blankIdx])
+            ? q.blankOptions[blankIdx]
             : q.options.map((_, i) => i);
         allowedIdx.forEach((i) => {
           const optEl = document.createElement("option");
@@ -2811,7 +2780,7 @@ function renderSelectFill(q, body, s) {
         sentence.appendChild(selectEl);
       }
     } else if (part) {
-      appendRichText(sentence, part);
+      sentence.appendChild(document.createTextNode(part));
     }
   });
   wrap.appendChild(sentence);
@@ -2853,8 +2822,9 @@ function formatStartTime(ts) {
    - Bài nộp khi đang gửi bài khác sẽ xếp hàng và tự gửi (lần đầu) ngay khi tới lượt.
    - Nhiều tab: danh sách bài chưa nộp được đồng bộ; mỗi bài chỉ 1 tab được gửi tại một thời điểm. */
 const RESULT_SEND = {
-  attemptTimeoutMs: 30000,
-  firstJitterMs: 2000,
+  attemptTimeoutMs: 45000,
+  firstJitterMs: 6000,
+  autoRetryDelaysMs: [4000, 8000, 15000, 30000, 60000],
   sendSubmissionId: true,
   storageKey: "quiz_pending_results_v1",
   claimKeyPrefix: "quiz_sending_claim_v1:",
@@ -3216,6 +3186,22 @@ async function rsDeliver(item, isManual) {
     if (!isManual) await rsSleep(Math.random() * RESULT_SEND.firstJitterMs);
     let r = await rsPostOnce(item);
     if (r.ok) r = await rsVerifyWritten(item, r);
+    /* Tự gửi lại khi bận / quá thời gian / mất mạng (cùng mã nộp nên server không ghi trùng) */
+    const retryDelays = RESULT_SEND.autoRetryDelaysMs || [];
+    for (let a = 0; !r.ok && !r.permanent && a < retryDelays.length; a++) {
+      rsShow(
+        "sending",
+        "Bài đang nộp lại tự động (" + (a + 1) + "/" + retryDelays.length + ")... vui lòng <b>đừng đóng trang</b>",
+        item,
+      );
+      await rsSleep(retryDelays[a] * (0.7 + Math.random() * 0.6));
+      if ((await rsCheckSent(item)) === true) {
+        r = { ok: true };
+        break;
+      }
+      r = await rsPostOnce(item);
+      if (r.ok) r = await rsVerifyWritten(item, r);
+    }
     if (r.ok) {
       item.lastReason = "";
       rsMarkDone(item);
