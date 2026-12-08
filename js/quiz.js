@@ -2822,9 +2822,8 @@ function formatStartTime(ts) {
    - Bài nộp khi đang gửi bài khác sẽ xếp hàng và tự gửi (lần đầu) ngay khi tới lượt.
    - Nhiều tab: danh sách bài chưa nộp được đồng bộ; mỗi bài chỉ 1 tab được gửi tại một thời điểm. */
 const RESULT_SEND = {
-  attemptTimeoutMs: 45000,
-  firstJitterMs: 6000,
-  autoRetryDelaysMs: [4000, 8000, 15000, 30000, 60000],
+  attemptTimeoutMs: 30000,
+  firstJitterMs: 2000,
   sendSubmissionId: true,
   storageKey: "quiz_pending_results_v1",
   claimKeyPrefix: "quiz_sending_claim_v1:",
@@ -3186,22 +3185,6 @@ async function rsDeliver(item, isManual) {
     if (!isManual) await rsSleep(Math.random() * RESULT_SEND.firstJitterMs);
     let r = await rsPostOnce(item);
     if (r.ok) r = await rsVerifyWritten(item, r);
-    /* Tự gửi lại khi bận / quá thời gian / mất mạng (cùng mã nộp nên server không ghi trùng) */
-    const retryDelays = RESULT_SEND.autoRetryDelaysMs || [];
-    for (let a = 0; !r.ok && !r.permanent && a < retryDelays.length; a++) {
-      rsShow(
-        "sending",
-        "Bài đang nộp lại tự động (" + (a + 1) + "/" + retryDelays.length + ")... vui lòng <b>đừng đóng trang</b>",
-        item,
-      );
-      await rsSleep(retryDelays[a] * (0.7 + Math.random() * 0.6));
-      if ((await rsCheckSent(item)) === true) {
-        r = { ok: true };
-        break;
-      }
-      r = await rsPostOnce(item);
-      if (r.ok) r = await rsVerifyWritten(item, r);
-    }
     if (r.ok) {
       item.lastReason = "";
       rsMarkDone(item);
