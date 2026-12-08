@@ -3,7 +3,7 @@
  * Quy ước: MAJOR.MINOR  (MAJOR: đổi lớn/giao diện/dữ liệu; MINOR: sửa lỗi, chỉnh nhỏ).
  */
 window.IC3_VERSION = {
-  heThong: "1.0",  // Hệ thống: quan-ly-admin.html (+ shell.js, Functions)
+  heThong: "1.1",  // Hệ thống: quan-ly-admin.html (+ shell.js, Functions)
   onTap:   "1.0",  // Ôn tập:   quiz.html / bài ôn luyện học sinh
   kiemTra: "1.0"   // Kiểm tra: bai-kiem-tra.html / bài kiểm tra học sinh
 };

@@ -2436,36 +2436,69 @@ async function deployToNetlify(htmlContent, fileName) {
   });
   return json.url;
 }
-function showNetlifyLink(label, url) {
-  const box = document.getElementById("netlifyLinkBox");
-  const list = document.getElementById("netlifyLinkList");
-  box.style.display = "block";
-  const time = new Date().toLocaleTimeString("vi-VN", {
+const HISTORY_MAX_ITEMS = 100;
+let HISTORY_ITEMS = [];
+function historyStorageKey() {
+  return (
+    "ic3_history_v1:" +
+    (CURRENT_ADMIN_USER ? normalizeNameForCompare(CURRENT_ADMIN_USER.ten) : "anon")
+  );
+}
+function saveHistory() {
+  try {
+    localStorage.setItem(historyStorageKey(), JSON.stringify(HISTORY_ITEMS));
+  } catch (err) {}
+}
+function renderHistoryRow(item) {
+  const row = document.createElement("div");
+  row.className = "history-row";
+  const when = new Date(item.t).toLocaleString("vi-VN", {
     hour: "2-digit",
     minute: "2-digit",
     second: "2-digit",
+    day: "2-digit",
+    month: "2-digit",
+    year: "numeric",
   });
-  const row = document.createElement("div");
-  row.style.cssText =
-    "display:flex;gap:8px;align-items:center;flex-wrap:wrap;padding:6px 0;border-bottom:1px dashed #cfe3fa;";
+  const safeUrl = /^https?:\/\//i.test(item.url) ? item.url : "#";
   row.innerHTML =
-    '<span style="font-size:12px;color:#666;min-width:120px;">' +
-    time +
-    " — " +
-    label +
-    "</span>" +
-    '<a href="' +
-    url +
-    '" target="_blank" style="word-break:break-all;color:#1a73e8;flex:1;">' +
-    url +
-    "</a>" +
-    '<button type="button" class="btn netlify-copy" style="padding:4px 10px;">📋 Copy</button>';
+    '<span class="history-time">' + escapeHtml(when) + "</span>" +
+    '<span class="history-label">' + escapeHtml(item.label) + "</span>" +
+    '<a href="' + escapeHtml(safeUrl) + '" target="_blank" rel="noopener">' +
+    escapeHtml(item.url) + "</a>" +
+    '<button type="button" class="btn btn-ghost btn-sm netlify-copy">📋 Copy</button>';
   row.querySelector(".netlify-copy").onclick = () => {
-    navigator.clipboard.writeText(url).then(() => {
+    navigator.clipboard.writeText(item.url).then(() => {
       setLog("downloadLog", "ok", "Đã copy link vào clipboard.");
     });
   };
-  list.prepend(row);
+  return row;
+}
+function renderHistory() {
+  const list = document.getElementById("netlifyLinkList");
+  if (!list) return;
+  list.innerHTML = "";
+  HISTORY_ITEMS.forEach((item) => list.appendChild(renderHistoryRow(item)));
+  const cnt = document.getElementById("historyCount");
+  if (cnt) cnt.textContent = HISTORY_ITEMS.length ? HISTORY_ITEMS.length + " link" : "";
+}
+function loadHistoryForUser() {
+  try {
+    const raw = localStorage.getItem(historyStorageKey());
+    const arr = raw ? JSON.parse(raw) : [];
+    HISTORY_ITEMS = Array.isArray(arr)
+      ? arr.filter((x) => x && x.url).slice(0, HISTORY_MAX_ITEMS)
+      : [];
+  } catch (err) {
+    HISTORY_ITEMS = [];
+  }
+  renderHistory();
+}
+function showNetlifyLink(label, url) {
+  HISTORY_ITEMS.unshift({ t: Date.now(), label: String(label || ""), url: url });
+  HISTORY_ITEMS = HISTORY_ITEMS.slice(0, HISTORY_MAX_ITEMS);
+  saveHistory();
+  renderHistory();
 }
 // Nguồn khuôn mẫu cho từng mode — không còn dùng 1 blob tplUnifiedB64 nhúng sẵn (đã lệch
 // hẳn so với js/quiz.js và js/bai-kiem-tra.js thật, vì 2 file giờ đã tách riêng chứ không
@@ -5106,6 +5139,10 @@ function applyRoleVisibility(user) {
     const card = document.getElementById(id);
     if (card) card.style.display = fullAccess ? "" : "none";
   });
+  document.body.classList.toggle("is-admin", fullAccess);
+  const activePage = document.querySelector(".shell-page.active");
+  if (!fullAccess && activePage && activePage.hasAttribute("data-admin"))
+    showShellPage("pageCreate");
 }
 function applyDevToolsLock(user) {
   if (isTeamGVUser(user)) return;
@@ -5342,17 +5379,7 @@ function unlockAdminApp(user) {
     if (startBtn)
       startBtn.addEventListener("click", () => clearTimeout(autoCloseTimer));
   }
-  const headerEl = document.querySelector(".header");
-  if (headerEl) {
-    const badge = document.createElement("div");
-    badge.id = "currentAdminBadge";
-    badge.textContent =
-      "👤 " +
-      user.ten +
-      (user.team ? " · " + user.team : "") +
-      (isTeamGVUser(user) ? " · 👑 Toàn quyền" : "");
-    headerEl.appendChild(badge);
-  }
+  renderShellUser(user);
   logUserAccess(user.ten);
   applyLoggedInUserToEmailList(user);
   renderResultRecipientNotice();
@@ -5476,3 +5503,190 @@ if (loginExitBtnEl)
 fetchUserDirectory().catch((err) =>
   console.error("Không tải trước được danh bạ user:", err),
 );
+
+/* ====================== SIDEBAR / TRANG ====================== */
+const SHELL_DEFAULT_PAGE = "pageCreate";
+function shellPageIds() {
+  return Array.from(document.querySelectorAll(".shell-page")).map((p) => p.id);
+}
+function showShellPage(id, opts) {
+  let page = document.getElementById(id);
+  if (!page || !page.classList.contains("shell-page")) id = SHELL_DEFAULT_PAGE;
+  page = document.getElementById(id);
+  if (page.hasAttribute("data-admin") && !isTeamGVUser(CURRENT_ADMIN_USER))
+    id = SHELL_DEFAULT_PAGE;
+  document.querySelectorAll(".shell-page").forEach((p) =>
+    p.classList.toggle("active", p.id === id),
+  );
+  document.querySelectorAll(".shell-nav-item").forEach((b) =>
+    b.classList.toggle("active", b.dataset.page === id),
+  );
+  const shell = document.getElementById("shell");
+  if (shell) shell.classList.remove("menu-open");
+  if (!opts || !opts.keepHash) {
+    try {
+      history.replaceState(null, "", "#" + id);
+    } catch (err) {}
+  }
+  window.scrollTo(0, 0);
+  if (id === "pageUsers") loadUserListPage(false);
+  if (id === "pageHistory") renderHistory();
+}
+function renderShellUser(user) {
+  const full = isTeamGVUser(user);
+  const nameEl = document.getElementById("shellUserName");
+  const roleEl = document.getElementById("shellUserRole");
+  if (nameEl) nameEl.textContent = user.ten;
+  if (roleEl)
+    roleEl.textContent = full
+      ? "Admin · 👑 Toàn quyền"
+      : "Người dùng" + (user.team ? " · " + user.team : "");
+  renderLoginInfo(user);
+  loadHistoryForUser();
+  const wanted = (location.hash || "").replace("#", "");
+  showShellPage(wanted || SHELL_DEFAULT_PAGE, { keepHash: !wanted });
+}
+function renderLoginInfo(user) {
+  const grid = document.getElementById("loginInfoGrid");
+  if (!grid) return;
+  const full = isTeamGVUser(user);
+  const link = String(user.link || "").trim();
+  const linkHtml = /^https?:\/\//i.test(link)
+    ? '<a href="' + escapeHtml(link) + '" target="_blank" rel="noopener">' + escapeHtml(link) + "</a>"
+    : '<span class="badge badge-off">⚠️ Chưa có link nhận kết quả</span>';
+  const rows = [
+    ["Họ và tên", '<span class="profile-big">' + escapeHtml(user.ten) + "</span>"],
+    ["Team", escapeHtml(user.team || "—")],
+    ["Email", escapeHtml(user.email || "—")],
+    [
+      "Quyền hạn",
+      full
+        ? '<span class="badge badge-on">👑 Admin · Toàn quyền</span>'
+        : '<span class="badge badge-on">Người dùng</span>',
+    ],
+    ["Link nhận kết quả", linkHtml],
+    ["Đăng nhập lúc", escapeHtml(formatGreetingTime(new Date()))],
+    ["Mã phiên", "<code>" + escapeHtml(APP_SESSION_ID.slice(0, 8)) + "</code>"],
+  ];
+  grid.innerHTML = rows
+    .map((r) => '<span class="k">' + r[0] + "</span><span>" + r[1] + "</span>")
+    .join("");
+}
+function logoutApp() {
+  if (!confirm("Đăng xuất khỏi hệ thống?")) return;
+  const user = CURRENT_ADMIN_USER;
+  stopSessionHeartbeat();
+  if (user && !isTeamGVUser(user)) {
+    try {
+      fetch(
+        USER_DIRECTORY_URL +
+          "?action=logout&ten=" +
+          encodeURIComponent(user.ten) +
+          "&sessionId=" +
+          encodeURIComponent(APP_SESSION_ID),
+        { keepalive: true },
+      ).catch(() => {});
+    } catch (err) {}
+  }
+  CURRENT_ADMIN_USER = null;
+  try {
+    history.replaceState(null, "", location.pathname + location.search);
+  } catch (err) {}
+  setTimeout(() => location.reload(), 150);
+}
+/* ---- Trang Danh sách user (chỉ Admin) ---- */
+let USER_LIST_RENDERED = false;
+function renderUserTable() {
+  const tbody = document.getElementById("userTbody");
+  if (!tbody) return;
+  const q = normalizeNameForCompare(
+    (document.getElementById("userSearchInput") || {}).value || "",
+  );
+  const rows = USER_DIRECTORY.filter(
+    (u) =>
+      !q ||
+      normalizeNameForCompare([u.ten, u.team, u.email].join(" ")).indexOf(q) !== -1,
+  );
+  const cnt = document.getElementById("userCount");
+  if (cnt) cnt.textContent = rows.length + "/" + USER_DIRECTORY.length + " user";
+  if (!rows.length) {
+    tbody.innerHTML =
+      '<tr><td colspan="6" style="text-align:center;padding:14px;">Không có user nào khớp.</td></tr>';
+    return;
+  }
+  tbody.innerHTML = rows
+    .map((u, i) => {
+      const hasLink = /^https?:\/\//i.test(u.link);
+      const role = isTeamGVUser(u)
+        ? '<span class="badge badge-on">👑 Admin</span>'
+        : "Người dùng";
+      const linkCell = hasLink
+        ? '<span class="badge badge-on">✅ Có link</span> <button type="button" class="btn btn-ghost btn-sm user-copy" data-link="' +
+          escapeHtml(u.link) +
+          '">📋 Copy</button>'
+        : '<span class="badge badge-off">⚠️ Chưa có</span>';
+      return (
+        "<tr><td>" + (i + 1) + "</td><td><b>" + escapeHtml(u.ten) + "</b></td><td>" +
+        escapeHtml(u.team || "—") + "</td><td>" + escapeHtml(u.email || "—") +
+        "</td><td>" + linkCell + "</td><td>" + role + "</td></tr>"
+      );
+    })
+    .join("");
+  tbody.querySelectorAll(".user-copy").forEach((b) => {
+    b.onclick = () =>
+      navigator.clipboard.writeText(b.dataset.link).then(() => {
+        b.textContent = "✔ Đã copy";
+        setTimeout(() => (b.textContent = "📋 Copy"), 1200);
+      });
+  });
+}
+function loadUserListPage(force) {
+  if (!isTeamGVUser(CURRENT_ADMIN_USER)) return;
+  if (USER_LIST_RENDERED && !force) return renderUserTable();
+  if (force) USER_DIRECTORY_LOADING = null;
+  setLog("userListLog", "info", "⏳ Đang tải danh sách...");
+  fetchUserDirectory()
+    .then(() => {
+      USER_LIST_RENDERED = true;
+      setLog("userListLog", "ok", "");
+      const el = document.getElementById("userListLog");
+      if (el) el.classList.remove("show");
+      renderUserTable();
+    })
+    .catch((err) =>
+      setLog("userListLog", "err", "Không tải được danh sách: " + (err.message || err)),
+    );
+}
+(function initShell() {
+  document.querySelectorAll(".shell-nav-item").forEach((b) =>
+    b.addEventListener("click", () => showShellPage(b.dataset.page)),
+  );
+  document.querySelectorAll("[data-goto]").forEach((b) =>
+    b.addEventListener("click", () => showShellPage(b.dataset.goto)),
+  );
+  const shell = document.getElementById("shell");
+  const toggle = (open) => shell && shell.classList.toggle("menu-open", open);
+  const menuBtn = document.getElementById("shellMenuBtn");
+  if (menuBtn) menuBtn.addEventListener("click", () => toggle(true));
+  const backdrop = document.getElementById("shellBackdrop");
+  if (backdrop) backdrop.addEventListener("click", () => toggle(false));
+  const logoutBtn = document.getElementById("shellLogoutBtn");
+  if (logoutBtn) logoutBtn.addEventListener("click", logoutApp);
+  const reload = document.getElementById("userReloadBtn");
+  if (reload) reload.addEventListener("click", () => loadUserListPage(true));
+  const search = document.getElementById("userSearchInput");
+  if (search) search.addEventListener("input", renderUserTable);
+  const clr = document.getElementById("clearHistoryBtn");
+  if (clr)
+    clr.addEventListener("click", () => {
+      if (!HISTORY_ITEMS.length || !confirm("Xoá toàn bộ lịch sử link trên máy này?")) return;
+      HISTORY_ITEMS = [];
+      saveHistory();
+      renderHistory();
+    });
+  window.addEventListener("hashchange", () => {
+    if (CURRENT_ADMIN_USER)
+      showShellPage((location.hash || "").replace("#", ""), { keepHash: true });
+  });
+  showShellPage(SHELL_DEFAULT_PAGE, { keepHash: true });
+})();

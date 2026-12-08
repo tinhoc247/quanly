@@ -210,3 +210,69 @@ label { font-weight: 600; }
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation: none !important; transition: none !important; }
 }
+
+/* ==================================================================
+   BỐ CỤC SIDEBAR (menu trái) — tách trang Người dùng / Quản trị
+   ================================================================== */
+body.admin-locked .shell { filter: blur(3px); pointer-events: none; user-select: none; }
+.shell { display: flex; min-height: 100vh; align-items: flex-start; }
+.shell-sidebar {
+  width: 272px; flex: none; position: sticky; top: 0; height: 100vh; overflow-y: auto;
+  display: flex; flex-direction: column; padding: 26px 16px 0; color: var(--sidebar-text);
+}
+.shell-brand { padding: 2px 10px 0; line-height: 1.25; color: #fff; }
+.shell-brand small { display: block; margin-top: 8px; }
+.shell-userchip { margin: 22px 0 20px; padding: 14px 16px; display: flex; flex-direction: column; gap: 3px; }
+.shell-userchip b { font-size: 16px; font-weight: 800; color: #fff; overflow-wrap: anywhere; }
+.shell-userchip span { font-size: 13.5px; color: var(--sidebar-mute); }
+.shell-nav { display: flex; flex-direction: column; gap: 6px; flex: 1; }
+.shell-nav-item {
+  display: flex; align-items: center; gap: 14px; width: 100%; text-align: left; cursor: pointer;
+  border: 0; background: transparent; color: var(--sidebar-text); font-family: inherit;
+}
+.shell-nav-item .ico { width: 24px; text-align: center; flex: none; }
+.shell-nav-label { margin: 18px 14px 2px; font-size: 12px; letter-spacing: .1em; text-transform: uppercase; }
+.shell-sidebar-foot { margin-top: auto; padding: 16px 0 30px; border-top: 1px solid rgba(255,255,255,.2); }
+.shell-sidebar-foot .btn { width: 100%; justify-content: center; }
+.shell-main { flex: 1; min-width: 0; padding: 26px 30px 60px; }
+.shell-page { display: none; max-width: 1000px; margin: 0 auto; }
+.shell-page.active { display: block; }
+.shell-topbar, .shell-backdrop { display: none; }
+/* Phân cách Admin / User: mục quản trị chỉ hiện với Admin */
+body:not(.is-admin) [data-admin] { display: none !important; }
+
+.profile-grid { display: grid; grid-template-columns: 190px 1fr; gap: 12px 18px; align-items: center; font-size: 15px; }
+.profile-grid .k { font-size: 13.5px; text-transform: uppercase; letter-spacing: .04em; }
+.profile-grid a { color: var(--blue-dark); word-break: break-all; }
+.profile-big { font-size: 18px; }
+.badge { display: inline-block; font-size: 13px; }
+.warn-box { background: var(--amber-pale); border: 1px solid var(--amber-border); color: var(--amber-text-dark); padding: 10px 14px; font-size: 13.5px; }
+
+.history-box { background: var(--surface2); border: 1.5px solid var(--border); border-radius: 16px; padding: 8px 14px; }
+.history-list { display: flex; flex-direction: column; }
+.history-list:empty::before { content: "Chưa có link nào được tạo. Vào mục 🚀 Tạo bài để tạo bộ đề."; display: block; padding: 14px 2px; color: var(--text-mute); font-size: 14px; }
+.history-row { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; padding: 10px 0; border-bottom: 1px dashed var(--border); }
+.history-row:last-child { border-bottom: 0; }
+.history-time { font-size: 12.5px; color: var(--text-mute); min-width: 128px; }
+.history-label { font-size: 13.5px; font-weight: 600; flex: 1 1 100%; }
+.history-row a { word-break: break-all; color: var(--blue-dark); flex: 1; font-size: 14px; }
+.create-history-hint .admin-link { background: none; border: 0; padding: 0; color: var(--violet); font-weight: 800; cursor: pointer; font-family: inherit; font-size: inherit; }
+.create-history-hint .admin-link:hover { text-decoration: underline; }
+
+@media (max-width: 900px) {
+  .shell { display: block; }
+  .shell-topbar {
+    display: flex; align-items: center; gap: 12px; position: sticky; top: 0; z-index: 50; padding: 10px 14px;
+    background: var(--sidebar-bg); color: #fff; font-weight: 800; font-size: 16px;
+  }
+  .shell-topbar button { border: 0; background: rgba(255,255,255,.18); color: #fff; font-size: 20px; width: 40px; height: 40px; border-radius: 12px; cursor: pointer; }
+  .shell-sidebar {
+    position: fixed; left: 0; top: 0; bottom: 0; height: auto; z-index: 10000; width: min(300px, 86vw);
+    transform: translateX(-102%); transition: transform .25s ease;
+  }
+  .shell.menu-open .shell-sidebar { transform: none; }
+  .shell.menu-open .shell-backdrop { display: block; position: fixed; inset: 0; z-index: 9990; background: rgba(10,14,60,.5); }
+  .shell-main { padding: 16px 12px 44px; }
+  .profile-grid { grid-template-columns: 1fr; gap: 2px 0; }
+  .profile-grid .k { margin-top: 10px; }
+}
