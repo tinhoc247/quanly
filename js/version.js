@@ -8,7 +8,7 @@
  *  - Trang học sinh (onTap / kiemTra): pill cố định góc dưới trái, chữ rõ, có nền, hỗ trợ nền tối.
  */
 window.IC3_VERSION = {
-  heThong: "1.2",  // Hệ thống: quan-ly-admin.html (+ shell.js, Functions)
+  heThong: "1.3",  // Hệ thống: quan-ly-admin.html (+ shell.js, Functions)
   onTap:   "1.1",  // Ôn tập:   quiz.html / bài ôn luyện học sinh
   kiemTra: "1.1"   // Kiểm tra: bai-kiem-tra.html / bài kiểm tra học sinh
 };
@@ -89,7 +89,9 @@ window.IC3_VERSION = {
     var loginBox = document.querySelector(".login-box");
     var txt = "v" + ver;
 
-    if (loginBox && !loginBox.querySelector(".ic3v-login")) {
+    var lv = document.getElementById("loginVer");
+    if (lv && !lv.textContent) lv.textContent = txt;
+    else if (!lv && loginBox && !loginBox.querySelector(".ic3v-login")) {
       var l = document.createElement("div");
       l.className = "ic3v-login";
       l.appendChild(document.createTextNode("Phiên bản hệ thống"));
