@@ -2554,17 +2554,26 @@ async function fetchTemplateSource(mode) {
     throw new Error(
       `Không tìm thấy thẻ <script src="${files.js}"></script> trong ${files.html} — kiểm tra lại đường dẫn JS trong file này.`,
     );
-  // Bài học sinh được xuất ra file HTML độc lập -> nhúng thẳng số phiên bản (từ js/version.js)
-  // thay cho thẻ <script src="js/version.js">.
+  // Bài học sinh được xuất ra file HTML độc lập -> nhúng thẳng nội dung js/version.js
+  // (cùng một mã với trang web, nên huy hiệu phiên bản luôn giống nhau) thay cho thẻ
+  // <script src="js/version.js">.
   const verTag = /<script src="js\/version\.js" data-page="(\w+)"><\/script>\n?/;
   const verMatch = html.match(verTag);
-  const verInline = verMatch
-    ? `<script>(function(){var P=${JSON.stringify(verMatch[1])},V=${JSON.stringify(window.IC3_VERSION || {})},` +
-      `L={onTap:"Ôn tập",kiemTra:"Kiểm tra"};function s(){if(document.getElementById("ic3VersionBadge")||!V[P])return;` +
-      `var e=document.createElement("div");e.id="ic3VersionBadge";e.textContent=L[P]+" v"+V[P];e.setAttribute("aria-hidden","true");` +
-      `e.style.cssText="position:fixed;left:8px;bottom:6px;z-index:5;font:600 11px/1 system-ui,sans-serif;color:var(--text-muted,#8a8f98);opacity:.7;pointer-events:none;user-select:none";` +
-      `document.body.appendChild(e);}if(document.body)s();else document.addEventListener("DOMContentLoaded",s);})();<\/script>\n`
-    : "";
+  let verInline = "";
+  if (verMatch) {
+    let verSrc = "";
+    try {
+      const verRes = await fetch("js/version.js", { cache: "no-store" });
+      if (verRes.ok) verSrc = await verRes.text();
+    } catch (err) {
+      /* không tải được -> bài vẫn tạo bình thường, chỉ thiếu huy hiệu phiên bản */
+    }
+    if (verSrc)
+      verInline =
+        `<script data-page=${JSON.stringify(verMatch[1])}>\n` +
+        verSrc.replace(/<\/script/gi, "<\\/script") +
+        `\n<\/script>\n`;
+  }
   return html
     .replace(verTag, () => verInline)
     .replace(linkTag, () => `<style>\n${css}\n</style>`)
